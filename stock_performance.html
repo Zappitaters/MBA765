@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock Performance</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0d0f14;color:#e8e6e0;font-family:'DM Mono',monospace;padding:28px;min-height:100vh}
+  h1{font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.5px}
+  .sub{font-size:10px;color:#4a5060;margin-top:3px;letter-spacing:.5px}
+  .header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:20px;flex-wrap:wrap;gap:10px}
+  .tabs{display:flex;gap:3px;background:#161820;border:1px solid #22252e;border-radius:9px;padding:3px;flex-wrap:wrap}
+  .tab{font-family:'DM Mono',monospace;font-size:10px;padding:6px 12px;border-radius:6px;border:none;background:transparent;color:#4a5060;cursor:pointer;transition:all .2s;white-space:nowrap}
+  .tab:hover{color:#9098a8}
+  .tab.on{background:#1a7a50;color:#fff}
+  .picker{display:none;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .picker.show{display:flex}
+  .picker-label{font-size:10px;color:#4a5060;letter-spacing:.5px;margin-right:4px}
+  .sbtn{font-size:10px;padding:5px 12px;border-radius:5px;border:1px solid #22252e;background:#161820;color:#7080a0;cursor:pointer;transition:all .15s}
+  .sbtn:hover{border-color:#3a4050;color:#b0b8c8}
+  .sbtn.on{border-color:var(--c);color:var(--c);background:color-mix(in srgb, var(--c) 12%, #161820)}
+  .chart-box{background:#111318;border:1px solid #1c1f28;border-radius:12px;padding:24px 20px 14px}
+  .leg{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .li{display:flex;align-items:center;gap:5px;font-size:10px;color:#7080a0}
+  .lline{width:18px;height:2px;border-radius:1px;flex-shrink:0}
+  .lline.dash{background:repeating-linear-gradient(90deg,var(--c) 0,var(--c) 4px,transparent 4px,transparent 8px)!important}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div><h1>Stock Performance</h1><div class="sub">JUN 2025 – APR 2026 · MONTHLY RETURNS</div></div>
+  <div class="tabs">
+    <button class="tab on" id="t0" onclick="setMode(0)">Stock vs S&P</button>
+    <button class="tab"    id="t1" onclick="setMode(1)">All vs S&P</button>
+    <button class="tab"    id="t2" onclick="setMode(2)">All vs Portfolio</button>
+    <button class="tab"    id="t3" onclick="setMode(3)">Portfolio vs S&P</button>
+  </div>
+</div>
+
+<div class="picker" id="picker">
+  <span class="picker-label">STOCK:</span>
+  <button class="sbtn on" id="s0" onclick="setSt(0)">AAPL</button>
+  <button class="sbtn"    id="s1" onclick="setSt(1)">GIS</button>
+  <button class="sbtn"    id="s2" onclick="setSt(2)">KO</button>
+  <button class="sbtn"    id="s3" onclick="setSt(3)">PG</button>
+  <button class="sbtn"    id="s4" onclick="setSt(4)">CAT</button>
+  <button class="sbtn"    id="s5" onclick="setSt(5)">JNJ</button>
+</div>
+
+<div class="chart-box">
+  <div class="leg" id="leg"></div>
+  <canvas id="chart" height="400"></canvas>
+</div>
+
+<script>
+
+// ─────────────────────────────────────────────
+//  COLOR CONFIG — change any hex value here
+// ─────────────────────────────────────────────
+const COLORS = {
+  AAPL:       '#4da8da',  // blue
+  GIS:        '#f0a500',  // amber
+  KO:         '#e05c5c',  // red
+  PG:         '#9b7fe8',  // purple
+  CAT:        '#f5c842',  // yellow
+  JNJ:        '#5ecfa8',  // teal
+  SP500:      '#ff6b3d',  // orange  (S&P 500 line)
+  PORTFOLIO:  '#1a7a50',  // green   (Portfolio line)
+};
+// ─────────────────────────────────────────────
+
+const LBL = ['Jun 25','Jul 25','Aug 25','Sep 25','Oct 25','Nov 25','Dec 25','Jan 26','Feb 26','Mar 26','Apr 26'];
+
+const STOCKS = [
+  {name:'AAPL', data:[-5.45,3.03,-2.62,13.51,11.20,5.32,5.22,-4.27,-0.37,-1.96,-3.43],  color:COLORS.AAPL},
+  {name:'GIS',  data:[-2.61,-1.74,-7.99,0.78,2.80,-8.42,1.38,-2.87,-0.22,-1.10,-17.53], color:COLORS.GIS},
+  {name:'KO',   data:[1.00,-0.46,-3.92,0.29,-3.30,1.78,5.86,-3.93,8.98,6.49,-5.16],     color:COLORS.KO},
+  {name:'PG',   data:[4.88,-3.91,-6.56,4.87,-3.04,-3.37,-0.39,-3.83,8.04,6.74,-11.88],  color:COLORS.PG},
+  {name:'CAT',  data:[9.78,13.42,9.66,-2.95,15.57,18.67,-0.44,5.34,15.46,8.89,-2.92],   color:COLORS.CAT},
+  {name:'JNJ',  data:[0.61,0.33,7.32,6.41,4.49,0.11,10.24,0.98,11.29,7.72,-1.79],       color:COLORS.JNJ},
+];
+const SP   = {name:'S&P 500',   data:[5.92,4.41,0.65,2.85,4.61,2.10,-0.57,0.67,1.72,-1.36,-4.45], color:COLORS.SP500};
+const PORT = {name:'Portfolio', data:[1.75,3.34,0.40,4.29,6.66,4.89,3.29,-0.96,7.49,4.41,-5.99],  color:COLORS.PORTFOLIO};
+
+// Apply stock button colors from config
+STOCKS.forEach((s,i) => document.getElementById('s'+i).style.setProperty('--c', s.color));
+
+let mode=0, selSt=0;
+
+function ds(s, dashed=false, w=2){
+  return {
+    label:s.name, data:s.data,
+    borderColor:s.color, backgroundColor:'transparent',
+    borderWidth:w, borderDash:dashed?[5,4]:[],
+    pointRadius:4, pointHoverRadius:7,
+    pointBackgroundColor:s.color, tension:.3
+  };
+}
+
+const chart = new Chart(document.getElementById('chart'), {
+  type:'line',
+  data:{labels:LBL, datasets:[]},
+  options:{
+    responsive:true,
+    interaction:{mode:'index',intersect:false},
+    plugins:{
+      legend:{display:false},
+      tooltip:{
+        backgroundColor:'#1a1d26', borderColor:'#2a2d38', borderWidth:1,
+        titleColor:'#7080a0', bodyColor:'#e0e0e0',
+        titleFont:{family:'DM Mono',size:10},
+        bodyFont:{family:'DM Mono',size:11},
+        padding:10,
+        callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y>0?'+':''}${c.parsed.y.toFixed(2)}%`}
+      }
+    },
+    scales:{
+      x:{grid:{color:'#1c1f28'}, ticks:{color:'#4a5060',font:{family:'DM Mono',size:10}}, border:{color:'#22252e'}},
+      y:{grid:{color:'#1c1f28'}, ticks:{color:'#4a5060',font:{family:'DM Mono',size:10},callback:v=>v+'%'}, border:{color:'#22252e'}}
+    }
+  }
+});
+
+function setLegend(items){
+  document.getElementById('leg').innerHTML = items.map(i=>
+    `<div class="li"><div class="lline${i.dash?' dash':''}" style="${i.dash?'':'background:'+i.color};--c:${i.color}"></div>${i.name}</div>`
+  ).join('');
+}
+
+function render(){
+  [0,1,2,3].forEach(i=>document.getElementById('t'+i).className='tab'+(mode===i?' on':''));
+  document.getElementById('picker').className = mode===0 ? 'picker show' : 'picker';
+  STOCKS.forEach((_,i)=>document.getElementById('s'+i).className='sbtn'+(selSt===i?' on':''));
+
+  if(mode===0){
+    const s = STOCKS[selSt];
+    chart.data.datasets = [ds(s,false,2.5), ds(SP,true,2)];
+    setLegend([{name:s.name,color:s.color},{name:'S&P 500',color:SP.color,dash:true}]);
+  } else if(mode===1){
+    chart.data.datasets = [...STOCKS.map(s=>ds(s,false,1.5)), ds(SP,true,2.5)];
+    setLegend([...STOCKS.map(s=>({name:s.name,color:s.color})),{name:'S&P 500',color:SP.color,dash:true}]);
+  } else if(mode===2){
+    chart.data.datasets = [...STOCKS.map(s=>ds(s,false,1.5)), ds(PORT,true,2.5)];
+    setLegend([...STOCKS.map(s=>({name:s.name,color:s.color})),{name:'Portfolio',color:PORT.color,dash:true}]);
+  } else {
+    chart.data.datasets = [ds(PORT,false,2.5), ds(SP,true,2.5)];
+    setLegend([{name:'Portfolio',color:PORT.color},{name:'S&P 500',color:SP.color,dash:true}]);
+  }
+  chart.update();
+}
+
+function setMode(m){ mode=m; render(); }
+function setSt(i){ selSt=i; render(); }
+
+render();
+</script>
+</body>
+</html>
